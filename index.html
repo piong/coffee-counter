@@ -105,9 +105,28 @@
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     #lastCoffee { text-align: center; margin-top: 10px; }
-    li.day { padding: 14px 0 4px; border-top: 0; font-weight: 600; font-size: 0.9rem; }
-    li.day span { color: var(--muted); font-weight: 400; }
-    .tag { font-size: 0.75rem; color: var(--muted); }
+    #milkRow { margin-top: 12px; }
+    .heat { display: grid; grid-template-columns: 14px repeat(16, 1fr); gap: 3px; font-size: 0.7rem; color: var(--muted); }
+    .heat .m { white-space: nowrap; overflow: visible; }
+    .heat .wd { line-height: 1; align-self: center; }
+    .heat .c, .legend i { aspect-ratio: 1; border-radius: 3px; background: var(--track); }
+    .heat .c { border: 0; padding: 0; min-width: 0; }
+    .heat .c.future { visibility: hidden; }
+    .heat .c.today { box-shadow: inset 0 0 0 2px var(--muted); }
+    .heat .c.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+    .l1 { background: color-mix(in srgb, var(--accent) 30%, var(--track)) !important; }
+    .l2 { background: color-mix(in srgb, var(--accent) 55%, var(--track)) !important; }
+    .l3 { background: color-mix(in srgb, var(--accent) 80%, var(--track)) !important; }
+    .l4 { background: var(--accent) !important; }
+    .legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: 8px; font-size: 0.75rem; color: var(--muted); }
+    .legend i { display: inline-block; width: 11px; }
+    .legend span { margin: 0 4px; }
+    #dayDetail { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    #dayDetail .what { flex: 1; }
+    #dayDetail button { padding: 6px 14px; }
+    .heatStats { display: flex; gap: 16px; margin-bottom: 12px; }
+    .heatStats b { font-variant-numeric: tabular-nums; color: var(--text); }
+    #expSummary { margin-top: 12px; }
     details summary { cursor: pointer; font-weight: 600; }
     details[open] summary { margin-bottom: 12px; }
   </style>
@@ -139,8 +158,15 @@
 
   <section class="card">
     <h2>Coffee log</h2>
-    <ul id="coffeeList"></ul>
-    <div class="row"><button id="showAll" class="hidden">Show all</button></div>
+    <div class="heatStats muted" id="heatStats"></div>
+    <div class="heat" id="heat"></div>
+    <div class="legend">Less<span></span><i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span></span>More</div>
+    <div id="dayDetail" class="hidden">
+      <div class="what" id="dayText"></div>
+      <button id="dayMinus" aria-label="Remove a coffee from this day">−1</button>
+      <button id="dayPlus" aria-label="Add a coffee to this day">+1</button>
+    </div>
+    <p class="muted hidden" id="untimedNote"></p>
   </section>
 
   <section class="card">
@@ -176,8 +202,16 @@
         <input id="beanOther" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 400">
       </div>
     </div>
+    <div id="milkRow" class="grid2">
+      <div>
+        <label for="milkCartons">Cartons</label>
+        <input id="milkCartons" type="text" inputmode="numeric" autocomplete="off" value="1">
+      </div>
+    </div>
     <div class="row"><button id="addExp" class="primary">Add purchase</button></div>
-    <ul id="expList" style="margin-top:12px"></ul>
+    <div id="expSummary" class="muted"></div>
+    <ul id="expList" style="margin-top:4px"></ul>
+    <div class="row"><button id="expMore" class="hidden"></button></div>
   </section>
 
   <section class="card">
@@ -278,6 +312,9 @@
     if (h < 24) return h + ' h ago';
     return Math.floor(h / 24) + ' d ago';
   }
+  // Local calendar day as "YYYY-MM-DD"
+  const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const plural = (n, one, many) => count(n) + ' ' + (n === 1 ? one : many);
   const grams = g => g >= 1000 && g % 100 === 0 ? count(g / 1000) + ' kg' : count(g) + ' g';
 
   function render() {
@@ -314,16 +351,24 @@
       $('balance').textContent = money(balance);
     }
 
+    const totals = {};
+    state.expenses.forEach(e => totals[e.type] = (totals[e.type] || 0) + e.amount);
+    $('expSummary').textContent = Object.entries(totals).map(([k, v]) => k + ' ' + money(v)).join(' · ');
     const list = $('expList');
     list.innerHTML = '';
-    [...state.expenses].reverse().forEach(e => {
+    const recent = [...state.expenses].reverse();
+    $('expMore').classList.toggle('hidden', recent.length <= 3);
+    $('expMore').textContent = showAllExp ? 'Show fewer' : 'Show all ' + count(recent.length) + ' purchases';
+    (showAllExp ? recent : recent.slice(0, 3)).forEach(e => {
       const li = document.createElement('li');
       const what = document.createElement('div');
       what.className = 'what';
       what.innerHTML = '<div></div><div class="muted"></div>';
-      what.children[0].textContent = e.grams ? e.type + ' · ' + grams(e.grams) : e.type;
+      what.children[0].textContent = e.grams ? e.type + ' · ' + grams(e.grams)
+        : e.cartons ? e.type + ' · ' + plural(e.cartons, 'carton', 'cartons') : e.type;
       what.children[1].textContent = new Date(e.date).toLocaleDateString() +
-        (e.grams ? ' · ' + money(e.amount / e.grams * 1000) + '/kg' : '');
+        (e.grams ? ' · ' + money(e.amount / e.grams * 1000) + '/kg'
+          : e.cartons > 1 ? ' · ' + money(e.amount / e.cartons) + '/carton' : '');
       const amt = document.createElement('div');
       amt.className = 'amt';
       amt.textContent = money(e.amount);
@@ -343,53 +388,7 @@
       ? 'Last coffee: ' + inSentence(dayLabel(last.t)) + ' at ' + time(last.t) + ' (' + ago(last.t) + ')'
       : '';
 
-    const cl = $('coffeeList');
-    cl.innerHTML = '';
-    const entries = state.log.map((e, i) => ({ ...e, i })).reverse();
-    const shown = showAll ? entries : entries.slice(0, 15);
-    let day = null;
-    shown.forEach(e => {
-      const label = dayLabel(e.t);
-      if (label !== day) {
-        day = label;
-        const n = entries.filter(x => dayLabel(x.t) === label).length;
-        const h = document.createElement('li');
-        h.className = 'day';
-        h.innerHTML = '<div></div> <span></span>';
-        h.children[0].textContent = label;
-        h.children[1].textContent = '· ' + n + (n === 1 ? ' coffee' : ' coffees');
-        cl.append(h);
-      }
-      const li = document.createElement('li');
-      const what = document.createElement('div');
-      what.className = 'what';
-      what.textContent = '☕ ' + time(e.t) + ' ';
-      if (e.src === 'shortcut') {
-        const tag = document.createElement('span');
-        tag.className = 'tag';
-        tag.textContent = 'home-screen button';
-        what.append(tag);
-      }
-      const del = document.createElement('button');
-      del.textContent = 'Delete';
-      del.onclick = () => {
-        if (!confirm('Delete the coffee from ' + inSentence(label) + ' at ' + time(e.t) + '?')) return;
-        state.log.splice(e.i, 1);
-        state.count--;
-        save(); render();
-      };
-      li.append(what, del);
-      cl.append(li);
-    });
-    $('showAll').classList.toggle('hidden', showAll || entries.length <= shown.length);
-    $('showAll').textContent = 'Show all ' + count(entries.length);
-    if (untimed() > 0) {
-      const li = document.createElement('li');
-      li.className = 'muted';
-      li.textContent = count(untimed()) + (untimed() === 1 ? ' earlier coffee' : ' earlier coffees') + ' with no time recorded';
-      cl.append(li);
-    }
-    if (!state.count) cl.innerHTML = '<li class="muted">No coffees yet. Tap +1 Coffee after each one.</li>';
+    renderHeatmap();
 
     // Don't clobber a settings field while the user is typing in it
     for (const k of ['machine', 'offset', 'currency', 'count']) {
@@ -397,8 +396,86 @@
     }
   }
 
-  let showAll = false;
-  $('showAll').onclick = () => { showAll = true; render(); };
+  const WEEKS = 16;
+  let selDay = null;
+  function renderHeatmap() {
+    const perDay = {};
+    state.log.forEach(e => { const k = dayKey(e.t); perDay[k] = (perDay[k] || 0) + 1; });
+
+    // Columns are weeks starting Monday; the last column is the current week
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    const start = new Date(today);
+    start.setDate(today.getDate() - (today.getDay() + 6) % 7 - (WEEKS - 1) * 7);
+    const todayKey = dayKey(today);
+
+    const heat = $('heat');
+    heat.innerHTML = '';
+    const put = (el, row, col, span) => {
+      el.style.gridRow = row; el.style.gridColumn = span ? col + ' / span ' + span : col;
+      heat.append(el);
+    };
+    ['M', '', 'W', '', 'F', '', ''].forEach((l, i) => {
+      const d = document.createElement('div'); d.className = 'wd'; d.textContent = l; put(d, i + 2, 1);
+    });
+    let prevMonth = null;
+    for (let w = 0; w < WEEKS; w++) {
+      const monday = new Date(start); monday.setDate(start.getDate() + w * 7);
+      // Label the first column of each month, unless it would collide with the next label
+      const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+      const m = sunday.getMonth();
+      if (m !== prevMonth && (w > 0 || new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 20).getMonth() === m)) {
+        const d = document.createElement('div'); d.className = 'm';
+        d.textContent = sunday.toLocaleDateString('en-US', { month: 'short' });
+        put(d, 1, w + 2, 3);
+      }
+      prevMonth = m;
+      for (let i = 0; i < 7; i++) {
+        const day = new Date(monday); day.setDate(monday.getDate() + i);
+        const k = dayKey(day), n = perDay[k] || 0;
+        const c = document.createElement('button');
+        c.className = 'c' + (n ? ' l' + Math.min(n, 4) : '') + (k === todayKey ? ' today' : '') +
+          (day > today ? ' future' : '') + (k === selDay ? ' sel' : '');
+        c.setAttribute('aria-label', dayLabel(day) + ': ' + plural(n, 'coffee', 'coffees'));
+        c.onclick = () => { selDay = selDay === k ? null : k; render(); };
+        put(c, i + 2, w + 2);
+      }
+    }
+
+    const sum = from => Object.entries(perDay).filter(([k]) => k >= from).reduce((a, [, n]) => a + n, 0);
+    const monday = new Date(today); monday.setDate(today.getDate() - (today.getDay() + 6) % 7);
+    const days30 = new Date(today); days30.setDate(today.getDate() - 29);
+    $('heatStats').innerHTML = '<span>This week <b></b></span><span>Last 30 days <b></b></span>';
+    $('heatStats').children[0].lastChild.textContent = count(sum(dayKey(monday)));
+    $('heatStats').children[1].lastChild.textContent = count(sum(dayKey(days30)));
+
+    $('dayDetail').classList.toggle('hidden', !selDay);
+    if (selDay) {
+      const n = perDay[selDay] || 0;
+      $('dayText').textContent = dayLabel(new Date(selDay + 'T12:00')) + ': ' + plural(n, 'coffee', 'coffees');
+      $('dayMinus').disabled = !n;
+    }
+    $('untimedNote').classList.toggle('hidden', untimed() <= 0);
+    $('untimedNote').textContent = plural(untimed(), 'earlier coffee', 'earlier coffees') + ' counted before dates were recorded (not shown above).';
+  }
+
+  // Fix a day from the heatmap: remove its newest coffee, or add one (e.g. a forgotten tap)
+  $('dayMinus').onclick = () => {
+    const i = state.log.map(e => dayKey(e.t)).lastIndexOf(selDay);
+    if (i < 0 || !confirm('Remove one coffee from ' + inSentence(dayLabel(new Date(selDay + 'T12:00'))) + '?')) return;
+    state.log.splice(i, 1);
+    state.count--;
+    save(); render();
+  };
+  $('dayPlus').onclick = () => {
+    if (selDay === dayKey(Date.now())) { addCoffee('app'); return; }
+    state.log.push({ t: new Date(selDay + 'T12:00').getTime(), src: 'manual' });
+    state.log.sort((a, b) => a.t - b.t);
+    state.count++;
+    save(); render();
+  };
+
+  let showAllExp = false;
+  $('expMore').onclick = () => { showAllExp = !showAllExp; render(); };
 
   // Guards against double counting: a second coffee within 2 minutes needs confirming
   function addCoffee(src) {
@@ -431,6 +508,11 @@
       if (!g) { $('beanOther').focus(); return; }
       exp.grams = g;
       state.beanSize = size;
+    }
+    if (exp.type === 'Milk') {
+      const n = Math.round(num($('milkCartons').value));
+      if (!n) { $('milkCartons').focus(); return; }
+      exp.cartons = n;
     }
     state.expenses.push(exp);
     $('expAmount').value = '';
@@ -472,6 +554,7 @@
 
   function syncBeanFields() {
     $('beanRow').classList.toggle('hidden', $('expType').value !== 'Beans');
+    $('milkRow').classList.toggle('hidden', $('expType').value !== 'Milk');
     $('beanOtherWrap').classList.toggle('hidden', $('beanSize').value !== 'other');
   }
   $('expType').onchange = syncBeanFields;

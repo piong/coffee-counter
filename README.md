@@ -3,8 +3,8 @@
 A tiny phone app that tracks how many home-made coffees it takes for your coffee machine to pay for itself.
 
 - **+1 Coffee** each time you make one (−1 to undo)
-- **Coffee log** with the date and time of every +1, grouped by day, so you can spot double counts and delete them. Adding a second coffee within 2 minutes asks you to confirm first. Coffees counted before timestamps were added show as "earlier coffees with no time recorded"
-- **Log a purchase** for beans, milk or anything else; it's added to your total cost. Beans take a bag size (125 g, 250 g, 300 g, 500 g, 1 kg or any other amount) and show the price per kg
+- **Coffee log** as a calendar heatmap of the last 16 weeks: darker squares mean more coffees that day. Tap a day to see its count and fix it with −1 / +1 (handy for double counts or a forgotten tap). Adding a second coffee within 2 minutes asks you to confirm first. Coffees counted before dates were recorded are noted below the calendar
+- **Log a purchase** for beans, milk or anything else; it's added to your total cost. Beans take a bag size (125 g, 250 g, 300 g, 500 g, 1 kg or any other amount) and show the price per kg; milk takes a number of cartons and shows the price per carton. The list shows totals per type and the 3 latest purchases, with a button to show the rest
 - **One-tap Add coffee button** on your home screen (see below)
 - **Settings**: machine price, how much each coffee saves you (e.g. café price), currency (Euro by default) and a manual coffee count. Amounts always show as €1,234.50. Prices can be typed as 4.50 or 4,50
 - Export/import a JSON backup
